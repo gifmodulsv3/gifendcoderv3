@@ -1,4 +1,7 @@
 {
-  "Webhook": "https://discord.com/api/webhooks/1580624511139577950/cojZl_DGgLmiEvgl_XZmfRoCM_QSF0QGVQN7C-vvVR_ANsyTHBlmwa8KoB10lk8PvVeT",
+  "v": 1,
+  "alg": "aes-256-gcm",
+  "kdf": "scrypt",
+  "Payload": "eyJ2IjoxLCJhbGciOiJhZXMtMjU2LWdjbSIsImtkZiI6InNjcnlwdCIsInNhbHQiOiJLdXpIeTVNZWpqanlhamFIZTRCbzdnPT0iLCJpdiI6ImhncDBoSGxDZHorc0dycTIiLCJ0YWciOiJkVlh5ejA4UnVvQVRvRStyOXl1NlVnPT0iLCJkYXRhIjoiclY0R1Q5WURBSmNCYWtWbGkzaGVyaDFhQjUwUU1tbCtPVUdOVmRMbmhPczNMOTB5N0hrVmlwbTFOQUxuOFo3T0hwMXc5R2tJRk5FRVplZDdRcTRqMmV1MnB5Z1RRNE5mdmJrdWtEdHVJR3dSSEFNRUxRdVJKQkp4NFJROVRlTk5mY2lKdjMrL3dLaGl3Mi8xUjVmVEN4b1FRdnhwRTNya1JRPT0ifQ==",
   "IntervalMs": 21600000
 }
