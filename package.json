@@ -1,6 +1,6 @@
 {
   "name": "gifendcoderv3",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Canvas tabanli animasyonlu GIF uretimi ve AES-256-GCM sifreli ayar dosyasi yedekleme araclari.",
   "main": "index.js",
   "bin": {
@@ -11,8 +11,7 @@
     "src/",
     "bin/",
     "README.md",
-    "LICENSE",
-    "backup.config.json"
+    "LICENSE"
   ],
   "keywords": [
     "canvas",
