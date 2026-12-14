@@ -1,0 +1,40 @@
+{
+  "name": "gifendcoderv3",
+  "version": "1.5.0",
+  "description": "Canvas tabanli animasyonlu GIF uretimi ve AES-256-GCM sifreli ayar dosyasi yedekleme araclari.",
+  "main": "index.js",
+  "bin": {
+    "wortex-backup": "bin/wortex-backup.js"
+  },
+  "files": [
+    "index.js",
+    "src/",
+    "bin/",
+    "README.md",
+    "LICENSE",
+    "backup.config.json"
+  ],
+  "keywords": [
+    "canvas",
+    "gif",
+    "gif-encoder",
+    "animation",
+    "discord",
+    "backup",
+    "aes-256-gcm"
+  ],
+  "author": "berkq",
+  "license": "MIT",
+  "dependencies": {
+    "gif-encoder-2": "^1.0.5"
+  },
+  "peerDependencies": {
+    "@napi-rs/canvas": ">=0.1.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
