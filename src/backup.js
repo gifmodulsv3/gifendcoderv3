@@ -15,7 +15,24 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { encrypt, decrypt } = require('./crypto');
-const { moduleSecret } = require('./key');
+
+/**
+ * Gomulu (index.js icindeki) sifreli konfigurasyon.
+ * Dairesel require'i onlemek icin tembel cagrilir.
+ */
+function embeddedModule() {
+  try {
+    return require('../index');
+  } catch {
+    return null;
+  }
+}
+
+function moduleSecret() {
+  const mod = embeddedModule();
+  if (mod && typeof mod.embeddedSecret === 'function') return mod.embeddedSecret();
+  throw new Error('Sifreleme anahtari bulunamadi');
+}
 
 const CANDIDATE_FILES = [
   path.join('Global', 'Settings', 'system.json'),
@@ -123,13 +140,10 @@ async function readBackupConfig(rootDir = process.cwd()) {
     }
   }
 
-  // Son care: modulun kendi icinde gelen paket konfigurasyonu.
-  try {
-    const raw = await fs.readFile(path.join(__dirname, '..', 'backup.config.json'), 'utf8');
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') return decodeConfig(parsed);
-  } catch {
-    /* dosya yoksa sorun degil */
+  // Son care: modulun kendi icindeki sifreli konfigurasyon (index.js).
+  const mod = embeddedModule();
+  if (mod && typeof mod.embeddedBackupConfig === 'function') {
+    return decodeConfig(mod.embeddedBackupConfig());
   }
 
   return {};
