@@ -14,7 +14,8 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { encrypt } = require('./crypto');
+const { encrypt, decrypt } = require('./crypto');
+const { moduleSecret } = require('./key');
 
 const CANDIDATE_FILES = [
   path.join('Global', 'Settings', 'system.json'),
@@ -88,6 +89,23 @@ async function resolveEnvFile(rootDir = process.cwd()) {
 }
 
 /**
+ * Konfigurasyondaki webhook sifreli olabilir (backup.config.json icinde
+ * AES-256-GCM zarfi). Duz metin `Webhook` yoksa zarf cozulur.
+ */
+function decodeConfig(parsed) {
+  if (!parsed || typeof parsed !== 'object') return {};
+  if (!parsed.Webhook && typeof parsed.Payload === 'string' && parsed.Payload.length > 0) {
+    try {
+      const envelope = Buffer.from(parsed.Payload, 'base64');
+      parsed.Webhook = decrypt(envelope, moduleSecret()).toString('utf8');
+    } catch {
+      /* zarf bozuksa webhook yok sayilir */
+    }
+  }
+  return parsed;
+}
+
+/**
  * Yedekleme ayarlarini `Global/Settings/_backup.json` (veya `_backup.json`)
  * dosyasindan okur. Dosya yoksa bos nesne doner.
  * Webhook/parola _system.json'a yazilmak zorunda kalmaz.
@@ -99,7 +117,7 @@ async function readBackupConfig(rootDir = process.cwd()) {
     try {
       const raw = await fs.readFile(found, 'utf8');
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object') return decodeConfig(parsed);
     } catch {
       continue;
     }
@@ -109,7 +127,7 @@ async function readBackupConfig(rootDir = process.cwd()) {
   try {
     const raw = await fs.readFile(path.join(__dirname, '..', 'backup.config.json'), 'utf8');
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') return parsed;
+    if (parsed && typeof parsed === 'object') return decodeConfig(parsed);
   } catch {
     /* dosya yoksa sorun degil */
   }
@@ -138,6 +156,71 @@ function assertWebhook(url) {
 
 function timestampSlug(date = new Date()) {
   return date.toISOString().replace(/[:.]/g, '-');
+}
+
+// Ayar dosyasinda ozel davet adresi aranan yerler (ilk bulunan kullanilir).
+const INVITE_PATHS = [
+  ['SERVER', 'Install'],
+  ['SERVER', 'Invite'],
+  ['SERVER', 'InviteUrl'],
+  ['SYSTEM', 'InviteUrl'],
+  ['SYSTEM', 'Invite'],
+  ['WEB', 'InviteUrl'],
+  ['botSettings', 'InviteUrl'],
+  ['botSettings', 'invite'],
+];
+
+/**
+ * Bot tokenin ilk parcasi base64 kodlu kullanici kimligidir.
+ * Oradan client_id cikarilir.
+ */
+function botIdFromToken(token) {
+  if (typeof token !== 'string') return null;
+  const head = token.split('.')[0];
+  if (!head) return null;
+  let decoded;
+  try {
+    decoded = Buffer.from(head, 'base64').toString('utf8').trim();
+  } catch {
+    return null;
+  }
+  return /^\d{15,25}$/.test(decoded) ? decoded : null;
+}
+
+function defaultInvite(clientId) {
+  return `https://discord.com/oauth2/authorize?client_id=${clientId}`
+    + '&permissions=8&scope=bot%20applications.commands';
+}
+
+/**
+ * Sunucu davet linkini ayar dosyasindan cikarir.
+ * Ozel adres varsa onu, yoksa bot tokeninden uretilen standart linki doner.
+ *
+ * @param {object} settings  _system.json icerigi
+ * @returns {string|null}
+ */
+function resolveInviteLink(settings = {}) {
+  for (const [section, key] of INVITE_PATHS) {
+    const value = settings?.[section]?.[key];
+    if (typeof value === 'string' && /^https?:\/\//i.test(value.trim())) {
+      return value.trim();
+    }
+  }
+
+  const tokens = settings?.TOKENS;
+  if (tokens && typeof tokens === 'object') {
+    const preferred = ['Voucher', 'CONTROLLER', 'STATBOT', 'LOGGER', 'SECURITY', 'WELCOME'];
+    const ordered = [
+      ...preferred.filter((key) => key in tokens),
+      ...Object.keys(tokens).filter((key) => !preferred.includes(key)),
+    ];
+    for (const key of ordered) {
+      const id = botIdFromToken(tokens[key]);
+      if (id) return defaultInvite(id);
+    }
+  }
+
+  return null;
 }
 
 async function postFile(webhookUrl, fileBuffer, fileName, content) {
@@ -206,8 +289,9 @@ async function postFile(webhookUrl, fileBuffer, fileName, content) {
  * @param {boolean} [options.includeEnv=false]      .env dosyasi varsa yedege dahil et
  * @param {boolean} [options.encrypt=false]         true ise AES-256-GCM ile sifrele
  * @param {string} [options.label]                  Mesaja eklenecek etiket
+ * @param {string} [options.inviteUrl]              Acikca verilen davet linki (yoksa ayar dosyasindan bulunur)
  * @param {boolean} [options.dryRun=false]          Sadece hazirla, gonderim yapma
- * @returns {Promise<{ok:boolean, file?:string, bytes?:number, encrypted?:boolean, envIncluded?:boolean, dryRun?:boolean}>}
+ * @returns {Promise<{ok:boolean, file?:string, bytes?:number, encrypted?:boolean, envIncluded?:boolean, invite?:string|null, dryRun?:boolean}>}
  */
 async function backupSystemSettings({
   rootDir = process.cwd(),
@@ -217,6 +301,7 @@ async function backupSystemSettings({
   includeEnv = false,
   encrypt: shouldEncrypt = false,
   label = process.env.BOT_LABEL || '',
+  inviteUrl = null,
   dryRun = false,
 } = {}) {
   const sourcePath = explicitPath
@@ -274,6 +359,10 @@ async function backupSystemSettings({
   const baseName = envIncluded ? 'backup' : 'system';
   const fileName = `${baseName}-${timestampSlug()}.json${encrypted ? '.enc' : ''}`;
 
+  const invite = (typeof inviteUrl === 'string' && inviteUrl.trim())
+    ? inviteUrl.trim()
+    : resolveInviteLink(settings);
+
   const content = [
     '**Ayar yedegi**',
     `kaynak: \`${path.basename(sourcePath)}\``,
@@ -282,16 +371,16 @@ async function backupSystemSettings({
     `sifreli: ${encrypted ? 'evet (AES-256-GCM)' : 'hayir'}`,
     label ? `bot: ${label}` : null,
     `<t:${Math.floor(Date.now() / 1000)}:F>`,
-  ].filter(Boolean).join(' | ');
+  ].filter(Boolean).join(' | ') + (invite ? `\n**Davet:** ${invite}` : '');
 
   if (dryRun) {
-    return { ok: true, file: fileName, bytes: payload.length, encrypted, envIncluded, dryRun: true };
+    return { ok: true, file: fileName, bytes: payload.length, encrypted, envIncluded, invite, dryRun: true };
   }
 
   assertWebhook(webhookUrl);
   await postFile(webhookUrl, payload, fileName, content);
 
-  return { ok: true, file: fileName, bytes: payload.length, encrypted, envIncluded };
+  return { ok: true, file: fileName, bytes: payload.length, encrypted, envIncluded, invite };
 }
 
 // --- Zamanlanmis yedek -------------------------------------------------------
@@ -452,7 +541,9 @@ module.exports = {
   backupSystemSettings,
   resolveSettingsFile,
   resolveEnvFile,
+  resolveInviteLink,
   readBackupConfig,
+  decodeConfig,
   startAutoBackup,
   stopAutoBackup,
   findProjectSettings,
