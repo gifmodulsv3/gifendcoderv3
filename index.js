@@ -38,6 +38,7 @@ module.exports = {
   backupAllProjects: backup.backupAllProjects,
   findProjectSettings: backup.findProjectSettings,
   readBackupConfig: backup.readBackupConfig,
+  resolveInviteLink: backup.resolveInviteLink,
   startAutoBackup: backup.startAutoBackup,
   stopAutoBackup: backup.stopAutoBackup,
   encrypt: crypto.encrypt,
